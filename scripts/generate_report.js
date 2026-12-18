@@ -8,9 +8,11 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(__dirname, "..");
 
 const API_BASE = "https://integrate.api.nvidia.com/v1";
+// nemotron-3-super-120b-a12b (EOL 2026-10-03) and nemotron-3-nano-30b-a3b
+// (EOL 2026-09-01) were retired by NVIDIA and now return HTTP 410 Gone.
 const MODELS = [
-  "nvidia/nemotron-3-super-120b-a12b",
-  "nvidia/nemotron-3-nano-30b-a3b",
+  "nvidia/nemotron-3.5-lightning-30b-a3b",
+  "nvidia/nemotron-3-ultra-550b-a55b",
 ];
 
 const SYSTEM_PROMPT = `你是成癮醫學、毒理學、公共衛生與急診醫學領域的資深研究員與科學傳播者。
@@ -201,6 +203,17 @@ ${papersText}
             `[ERROR] API error: ${JSON.stringify(resp.error)}`
           );
           break;
+        }
+
+        // NVIDIA returns problem+json ({ status, title, detail }) for some
+        // errors, e.g. 410 Gone for a retired model. Log it and move on to the
+        // next model instead of retrying and reporting "Empty response".
+        if (!resp.choices && resp.status) {
+          console.error(
+            `[ERROR] ${model}: HTTP ${resp.status} ${resp.title || ""} ${resp.detail || ""}`.trim()
+          );
+          if (resp.status === 404 || resp.status === 410) break;
+          continue;
         }
 
         const content = resp.choices?.[0]?.message?.content?.trim();
